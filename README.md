@@ -101,11 +101,9 @@ Dev Dependencies: typescript, eslint, jest ... and 189 more
 - Windows, macOS, or Linux
 
 ---
-
 ## Installation
-
 ```bash
-pip install git+https://github.com/Sashank006/Context-Engine.git
+pip install context-engine-cli
 ```
 
 ### From source
@@ -121,7 +119,6 @@ pip install -e .
 ```
 
 ---
-
 ## Usage
 
 ### Basic scan (current directory)
