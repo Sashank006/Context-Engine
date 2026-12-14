@@ -1,6 +1,8 @@
 import os
 import re
 
+from context_pack.ast_imports import AST_SUPPORTED_EXTENSIONS, extract_ast_imports
+
 IMPORTANCE_SCORES = {
     'main': 30,
     'app': 25,
@@ -49,12 +51,26 @@ IMPORT_PATTERNS = {
         r'from\s+([\w.]+)\s+import',
         r'^import\s+([\w.]+)',
     ],
+    '.pyi': [
+        r'from\s+([\w.]+)\s+import',
+        r'^import\s+([\w.]+)',
+    ],
     '.js': [
         r"require\(['\"](\.[^'\"]+)['\"]\)",
         r"from\s+['\"](\.[^'\"]+)['\"]",
         r"import\s+['\"](\.[^'\"]+)['\"]",
     ],
     '.ts': [
+        r"require\(['\"](\.[^'\"]+)['\"]\)",
+        r"from\s+['\"](\.[^'\"]+)['\"]",
+        r"import\s+['\"](\.[^'\"]+)['\"]",
+    ],
+    '.mts': [
+        r"require\(['\"](\.[^'\"]+)['\"]\)",
+        r"from\s+['\"](\.[^'\"]+)['\"]",
+        r"import\s+['\"](\.[^'\"]+)['\"]",
+    ],
+    '.cts': [
         r"require\(['\"](\.[^'\"]+)['\"]\)",
         r"from\s+['\"](\.[^'\"]+)['\"]",
         r"import\s+['\"](\.[^'\"]+)['\"]",
@@ -119,6 +135,56 @@ def extract_imports(line, patterns):
     return imports
 
 
+def _resolve_import_basenames(imp: str, ext: str) -> list[str]:
+    """Normalize an import target string into candidate file basenames."""
+    if not imp:
+        return []
+
+    if ext in ('.py', '.pyi', '.java', '.kt', '.cs') and '/' not in imp and '\\' not in imp:
+        parts = [p for p in imp.split('.') if p]
+        return [parts[-1].lower()] if parts else []
+
+    if ext == '.rs':
+        if '::' in imp:
+            parts = [p for p in imp.split('::') if p and p != '*']
+            if not parts or parts[0].lower() in ('std', 'core', 'alloc'):
+                return []
+            filtered = [p for p in parts if p not in ('crate', 'self', 'super')]
+            if not filtered:
+                return []
+            candidates = [filtered[-1].lower()]
+            if len(filtered) >= 2 and filtered[-2].lower() not in candidates:
+                candidates.append(filtered[-2].lower())
+            return candidates
+        return [imp.strip().lower()]
+
+    cleaned = imp.rstrip('/\\')
+    imp_base = os.path.splitext(os.path.basename(cleaned))[0].lower().lstrip('./')
+    return [imp_base] if imp_base else []
+
+
+def _extract_file_imports(fp: str, ext: str) -> list[str]:
+    """Extract raw import strings for a file, preferring AST for supported languages."""
+    if ext in AST_SUPPORTED_EXTENSIONS:
+        ast_imports = extract_ast_imports(fp)
+        if ast_imports is not None:
+            return ast_imports
+
+    patterns = IMPORT_PATTERNS.get(ext, [])
+    if not patterns:
+        return []
+
+    raw_imports: list[str] = []
+    try:
+        with open(fp, encoding='utf-8') as f:
+            lines = f.readlines()[:30]
+        for line in lines:
+            raw_imports.extend(extract_imports(line.strip(), patterns))
+    except (OSError, UnicodeDecodeError):
+        return []
+    return raw_imports
+
+
 def build_import_graph(file_paths):
     """
     Build directed import graph across files alongside import counts and test-only flags.
@@ -139,43 +205,28 @@ def build_import_graph(file_paths):
 
     for fp in file_paths:
         ext = os.path.splitext(fp)[1].lower()
-        patterns = IMPORT_PATTERNS.get(ext, [])
-        if not patterns:
+        if ext not in AST_SUPPORTED_EXTENSIONS and ext not in IMPORT_PATTERNS:
             continue
 
         is_test_file = any(kw in fp.lower() for kw in TEST_KEYWORDS)
+        imports = _extract_file_imports(fp, ext)
 
-        try:
-            with open(fp, encoding='utf-8') as f:
-                lines = f.readlines()[:30]
-            for line in lines:
-                line = line.strip()
-                imports = extract_imports(line, patterns)
-                for imp in imports:
-                    # normalize to basename for matching
-                    if ext in ('.py', '.java', '.kt', '.cs') and '/' not in imp and '\\' not in imp:
-                        parts = [p for p in imp.split('.') if p]
-                        imp_base = parts[-1].lower() if parts else ''
+        for imp in imports:
+            for imp_base in _resolve_import_basenames(imp, ext):
+                if imp_base not in basename_map:
+                    continue
+                for target_fp in basename_map[imp_base]:
+                    if target_fp == fp or target_fp in outgoing_sets[fp]:
+                        continue  # skip self-imports and duplicate edges from same file
+                    outgoing_sets[fp].add(target_fp)
+                    incoming_sets[target_fp].add(fp)
+                    filename = os.path.basename(target_fp).lower()
+                    if any(kw in filename for kw in UTILITY_KEYWORDS):
+                        import_counts[target_fp] = min(import_counts[target_fp] + 1, 2)
                     else:
-                        imp_base = os.path.splitext(os.path.basename(imp))[0].lower()
-                        imp_base = imp_base.lstrip('./')
-                    if not imp_base:
-                        continue
-                    if imp_base in basename_map:
-                        for target_fp in basename_map[imp_base]:
-                            if target_fp == fp:
-                                continue  # skip self imports
-                            outgoing_sets[fp].add(target_fp)
-                            incoming_sets[target_fp].add(fp)
-                            filename = os.path.basename(target_fp).lower()
-                            if any(kw in filename for kw in UTILITY_KEYWORDS):
-                                import_counts[target_fp] = min(import_counts[target_fp] + 1, 2)
-                            else:
-                                import_counts[target_fp] += 1
-                            if not is_test_file:
-                                test_only[target_fp] = False
-        except (OSError, UnicodeDecodeError):
-            continue
+                        import_counts[target_fp] += 1
+                    if not is_test_file:
+                        test_only[target_fp] = False
 
     outgoing_edges = {fp: sorted(targets) for fp, targets in outgoing_sets.items()}
     incoming_edges = {fp: sorted(sources) for fp, sources in incoming_sets.items()}
