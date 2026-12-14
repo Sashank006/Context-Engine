@@ -187,6 +187,7 @@ def get_context(
             top=clamped_top,
             non_interactive=True,
             quiet=True,
+            redact=True,
         )
         return result["context"]
 
@@ -201,7 +202,7 @@ def get_diff_context(
     with contextlib.redirect_stdout(sys.stderr):
         repo_root = _validate_repo_path(path)
         clamped_budget = _clamp(budget, 500, 32000)
-        diff_result = get_diff(repo_root, target=target, quiet=True)
+        diff_result = get_diff(repo_root, target=target, quiet=True, redact=True)
         if diff_result is None:
             return "=== DIFF SUMMARY ===\nCould not run git diff (not a git repository or git unavailable)."
 
@@ -214,7 +215,7 @@ def get_diff_context(
             ranked_files = []
 
         max_diff_chars = max(2000, (clamped_budget * CHARS_PER_TOKEN) - 800)
-        output = format_diff_output(diff_result, ranked_files, max_diff_chars=max_diff_chars)
+        output = format_diff_output(diff_result, ranked_files, max_diff_chars=max_diff_chars, redact=True)
         return _truncate_to_token_budget(output, clamped_budget)
 
 

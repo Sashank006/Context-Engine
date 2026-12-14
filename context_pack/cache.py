@@ -11,18 +11,30 @@ def _get_path_hash(path: str) -> str:
     return hashlib.md5(os.path.abspath(path).encode()).hexdigest()
 
 
-def _get_cache_key(path: str, budget: int = 2000, no_snippets: bool = False, top: int | None = None) -> str:
+def _get_cache_key(
+    path: str,
+    budget: int = 2000,
+    no_snippets: bool = False,
+    top: int | None = None,
+    redact: bool = True,
+) -> str:
     """Generate a unique cache key from the repo path and output options."""
     path_hash = _get_path_hash(path)
-    params = f"budget={budget}|no_snippets={bool(no_snippets)}|top={top}"
+    params = f"budget={budget}|no_snippets={bool(no_snippets)}|top={top}|redact={bool(redact)}"
     params_hash = hashlib.md5(params.encode()).hexdigest()[:12]
     return f"{path_hash}_{params_hash}"
 
 
-def _get_cache_path(path: str, budget: int = 2000, no_snippets: bool = False, top: int | None = None) -> str:
+def _get_cache_path(
+    path: str,
+    budget: int = 2000,
+    no_snippets: bool = False,
+    top: int | None = None,
+    redact: bool = True,
+) -> str:
     """Get the cache file path for a given repo and options."""
     os.makedirs(CACHE_DIR, exist_ok=True)
-    key = _get_cache_key(path, budget=budget, no_snippets=no_snippets, top=top)
+    key = _get_cache_key(path, budget=budget, no_snippets=no_snippets, top=top, redact=redact)
     return os.path.join(CACHE_DIR, f"{key}.json")
 
 
@@ -51,12 +63,18 @@ def _get_repo_mtime(path: str) -> float:
     return latest
 
 
-def get_cached(path: str, budget: int = 2000, no_snippets: bool = False, top: int | None = None) -> str | None:
+def get_cached(
+    path: str,
+    budget: int = 2000,
+    no_snippets: bool = False,
+    top: int | None = None,
+    redact: bool = True,
+) -> str | None:
     """
     Return cached context if repo hasn't changed since last run.
     Returns None if no cache or cache is stale.
     """
-    cache_path = _get_cache_path(path, budget=budget, no_snippets=no_snippets, top=top)
+    cache_path = _get_cache_path(path, budget=budget, no_snippets=no_snippets, top=top, redact=redact)
     if not os.path.exists(cache_path):
         return None
 
@@ -75,15 +93,23 @@ def get_cached(path: str, budget: int = 2000, no_snippets: bool = False, top: in
     return None
 
 
-def save_cache(path: str, context: str, budget: int = 2000, no_snippets: bool = False, top: int | None = None):
+def save_cache(
+    path: str,
+    context: str,
+    budget: int = 2000,
+    no_snippets: bool = False,
+    top: int | None = None,
+    redact: bool = True,
+):
     """Save context output to cache."""
-    cache_path = _get_cache_path(path, budget=budget, no_snippets=no_snippets, top=top)
+    cache_path = _get_cache_path(path, budget=budget, no_snippets=no_snippets, top=top, redact=redact)
     try:
         cache = {
             'path': os.path.abspath(path),
             'budget': budget,
             'no_snippets': bool(no_snippets),
             'top': top,
+            'redact': bool(redact),
             'mtime': _get_repo_mtime(path),
             'cached_at': time.time(),
             'context': context

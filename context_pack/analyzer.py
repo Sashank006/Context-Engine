@@ -9,6 +9,7 @@ from context_pack.pattern_detector import detect_patterns
 from context_pack.context_assembler import assemble_context
 from context_pack.llm_validator import get_api_key, validate_ranking
 from context_pack.file_describer import generate_descriptions
+from context_pack.redactor import redact_secrets
 
 
 def _log(msg: str, quiet: bool = False):
@@ -25,6 +26,7 @@ def analyze(
     top=None,
     non_interactive: bool = False,
     quiet: bool = False,
+    redact: bool = True,
 ):
     d = {}
     files, dep_files = scan_directory(path, non_interactive=non_interactive, quiet=quiet)
@@ -69,5 +71,8 @@ def analyze(
     top_files = d['ranked_files'][:25]
     d['file_descriptions'] = generate_descriptions(top_files, llm_provider, api_key)
 
-    d['context'] = assemble_context(d, max_tokens=max_tokens, no_snippets=no_snippets, top=top)
+    context_text = assemble_context(d, max_tokens=max_tokens, no_snippets=no_snippets, top=top)
+    if redact:
+        context_text = redact_secrets(context_text)
+    d['context'] = context_text
     return d

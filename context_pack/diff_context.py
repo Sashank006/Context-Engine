@@ -2,13 +2,15 @@ import subprocess
 import os
 import sys
 
+from context_pack.redactor import redact_secrets
+
 
 def _log(msg: str, quiet: bool = False):
     stream = sys.stderr if quiet else sys.stdout
     print(msg, file=stream)
 
 
-def get_diff(path: str, target: str = None, quiet: bool = False) -> dict | None:
+def get_diff(path: str, target: str = None, quiet: bool = False, redact: bool = True) -> dict | None:
     """
     Run git diff and return structured result.
     target: None = unstaged changes, 'HEAD' = since last commit, or branch name
@@ -56,6 +58,9 @@ def get_diff(path: str, target: str = None, quiet: bool = False) -> dict | None:
                 if len(parts) > 1:
                     changed_files.append(parts[1].strip())
 
+        if redact:
+            diff_output = redact_secrets(diff_output)
+
         return {
             'files': changed_files,
             'diff': diff_output,
@@ -66,7 +71,7 @@ def get_diff(path: str, target: str = None, quiet: bool = False) -> dict | None:
         return None
 
 
-def format_diff_output(diff_result: dict, ranked_files: list, max_diff_chars: int = 2000) -> str:
+def format_diff_output(diff_result: dict, ranked_files: list, max_diff_chars: int = 2000, redact: bool = True) -> str:
     """
     Format diff result into a clean summary.
     Highlights which changed files are important according to our ranker.
@@ -103,4 +108,7 @@ def format_diff_output(diff_result: dict, ranked_files: list, max_diff_chars: in
 
     lines.append(f"\n=== RAW DIFF ===\n{raw_diff}")
 
-    return '\n'.join(lines)
+    formatted = '\n'.join(lines)
+    if redact:
+        formatted = redact_secrets(formatted)
+    return formatted
