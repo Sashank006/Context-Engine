@@ -10,13 +10,23 @@ SNIPPET_RATIO = 0.80
 MIN_LINES_PER_FILE = 50  # minimum lines per file snippet
 
 
+_TOKEN_ENCODER = None
+_TOKEN_ENCODER_FAILED = False
+
+
 def estimate_tokens(text: str) -> int:
-    try:
-        import tiktoken
-        enc = tiktoken.get_encoding('cl100k_base')
-        return len(enc.encode(text))
-    except ImportError:
-        return len(text) // CHARS_PER_TOKEN
+    global _TOKEN_ENCODER, _TOKEN_ENCODER_FAILED
+    if not text:
+        return 0
+    if not _TOKEN_ENCODER_FAILED:
+        try:
+            if _TOKEN_ENCODER is None:
+                import tiktoken
+                _TOKEN_ENCODER = tiktoken.get_encoding('cl100k_base')
+            return len(_TOKEN_ENCODER.encode(text))
+        except Exception:
+            _TOKEN_ENCODER_FAILED = True
+    return len(text) // CHARS_PER_TOKEN
 
 
 def get_important_file_count(total_files: int, max_tokens: int = DEFAULT_MAX_TOKENS) -> int:

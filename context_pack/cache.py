@@ -6,15 +6,24 @@ import time
 CACHE_DIR = os.path.join(os.path.expanduser('~'), '.contextpack', 'cache')
 
 
-def _get_cache_key(path: str) -> str:
-    """Generate a unique cache key from the repo path."""
+def _get_path_hash(path: str) -> str:
+    """Generate a stable hash for the repository path."""
     return hashlib.md5(os.path.abspath(path).encode()).hexdigest()
 
 
-def _get_cache_path(path: str) -> str:
-    """Get the cache file path for a given repo."""
+def _get_cache_key(path: str, budget: int = 2000, no_snippets: bool = False, top: int | None = None) -> str:
+    """Generate a unique cache key from the repo path and output options."""
+    path_hash = _get_path_hash(path)
+    params = f"budget={budget}|no_snippets={bool(no_snippets)}|top={top}"
+    params_hash = hashlib.md5(params.encode()).hexdigest()[:12]
+    return f"{path_hash}_{params_hash}"
+
+
+def _get_cache_path(path: str, budget: int = 2000, no_snippets: bool = False, top: int | None = None) -> str:
+    """Get the cache file path for a given repo and options."""
     os.makedirs(CACHE_DIR, exist_ok=True)
-    return os.path.join(CACHE_DIR, f"{_get_cache_key(path)}.json")
+    key = _get_cache_key(path, budget=budget, no_snippets=no_snippets, top=top)
+    return os.path.join(CACHE_DIR, f"{key}.json")
 
 
 def _get_repo_mtime(path: str) -> float:
@@ -42,12 +51,12 @@ def _get_repo_mtime(path: str) -> float:
     return latest
 
 
-def get_cached(path: str) -> str | None:
+def get_cached(path: str, budget: int = 2000, no_snippets: bool = False, top: int | None = None) -> str | None:
     """
     Return cached context if repo hasn't changed since last run.
     Returns None if no cache or cache is stale.
     """
-    cache_path = _get_cache_path(path)
+    cache_path = _get_cache_path(path, budget=budget, no_snippets=no_snippets, top=top)
     if not os.path.exists(cache_path):
         return None
 
@@ -66,12 +75,15 @@ def get_cached(path: str) -> str | None:
     return None
 
 
-def save_cache(path: str, context: str):
+def save_cache(path: str, context: str, budget: int = 2000, no_snippets: bool = False, top: int | None = None):
     """Save context output to cache."""
-    cache_path = _get_cache_path(path)
+    cache_path = _get_cache_path(path, budget=budget, no_snippets=no_snippets, top=top)
     try:
         cache = {
             'path': os.path.abspath(path),
+            'budget': budget,
+            'no_snippets': bool(no_snippets),
+            'top': top,
             'mtime': _get_repo_mtime(path),
             'cached_at': time.time(),
             'context': context
@@ -83,11 +95,13 @@ def save_cache(path: str, context: str):
 
 
 def clear_cache(path: str = None):
-    """Clear cache for a specific path or all caches."""
+    """Clear cache for a specific path (all option variants) or all caches."""
     if path:
-        cache_path = _get_cache_path(path)
-        if os.path.exists(cache_path):
-            os.remove(cache_path)
+        if os.path.exists(CACHE_DIR):
+            prefix = _get_path_hash(path)
+            for f in os.listdir(CACHE_DIR):
+                if f.startswith(prefix):
+                    os.remove(os.path.join(CACHE_DIR, f))
     else:
         if os.path.exists(CACHE_DIR):
             for f in os.listdir(CACHE_DIR):

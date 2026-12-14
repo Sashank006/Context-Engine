@@ -119,7 +119,13 @@ def extract_imports(line, patterns):
     return imports
 
 
-def build_import_map(file_paths):
+def build_import_graph(file_paths):
+    """
+    Build directed import graph across files alongside import counts and test-only flags.
+    Returns (outgoing_edges, incoming_edges, import_counts, test_only).
+    """
+    outgoing_sets = {fp: set() for fp in file_paths}
+    incoming_sets = {fp: set() for fp in file_paths}
     import_counts = {fp: 0 for fp in file_paths}
     test_only = {fp: True for fp in file_paths}
 
@@ -147,14 +153,20 @@ def build_import_map(file_paths):
                 imports = extract_imports(line, patterns)
                 for imp in imports:
                     # normalize to basename for matching
-                    imp_base = os.path.splitext(os.path.basename(imp))[0].lower()
-                    imp_base = imp_base.lstrip('./')
+                    if ext in ('.py', '.java', '.kt', '.cs') and '/' not in imp and '\\' not in imp:
+                        parts = [p for p in imp.split('.') if p]
+                        imp_base = parts[-1].lower() if parts else ''
+                    else:
+                        imp_base = os.path.splitext(os.path.basename(imp))[0].lower()
+                        imp_base = imp_base.lstrip('./')
                     if not imp_base:
                         continue
                     if imp_base in basename_map:
                         for target_fp in basename_map[imp_base]:
                             if target_fp == fp:
                                 continue  # skip self imports
+                            outgoing_sets[fp].add(target_fp)
+                            incoming_sets[target_fp].add(fp)
                             filename = os.path.basename(target_fp).lower()
                             if any(kw in filename for kw in UTILITY_KEYWORDS):
                                 import_counts[target_fp] = min(import_counts[target_fp] + 1, 2)
@@ -165,6 +177,13 @@ def build_import_map(file_paths):
         except (OSError, UnicodeDecodeError):
             continue
 
+    outgoing_edges = {fp: sorted(targets) for fp, targets in outgoing_sets.items()}
+    incoming_edges = {fp: sorted(sources) for fp, sources in incoming_sets.items()}
+    return outgoing_edges, incoming_edges, import_counts, test_only
+
+
+def build_import_map(file_paths):
+    _, _, import_counts, test_only = build_import_graph(file_paths)
     return import_counts, test_only
 
 

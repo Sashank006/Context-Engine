@@ -1,5 +1,6 @@
 import typer
 import os
+import sys
 import tempfile
 import shutil
 import subprocess
@@ -194,7 +195,8 @@ def scan(
         console.print(f"[yellow]Cache cleared for: {path}[/yellow]")
         return
 
-    cached = get_cached(path)
+    cache_budget = 2000 if budget <= 0 else budget
+    cached = get_cached(path, budget=cache_budget, no_snippets=no_snippets, top=top)
 
     # --- DIFF MODE ---
     if show_diff or diff_target:
@@ -226,7 +228,7 @@ def scan(
         if not cached:
             # only scan if no cache
             result = analyze(path, max_tokens=budget, llm_provider=None, skip_validation=True)
-            save_cache(path, result['context'])
+            save_cache(path, result['context'], budget=cache_budget, no_snippets=no_snippets, top=top)
         else:
             result = analyze(path, max_tokens=budget, llm_provider=None, skip_validation=True)
         start_deep_dive(result["context"], llm, api_key, result["ranked_files"], result.get("file_descriptions", {}))
@@ -276,7 +278,7 @@ def scan(
         console.print(result['context'], markup=False)
 
     # --- SAVE TO CACHE ---
-    save_cache(path, result['context'])
+    save_cache(path, result['context'], budget=budget, no_snippets=no_snippets, top=top)
 
     # --- SAVE OUTPUT ---
     if output:
@@ -287,5 +289,23 @@ def scan(
         shutil.rmtree(tmp_dir, ignore_errors=True)
         console.print(f"[blue]Cleaned up temp directory.[/blue]")
 
+
+def main(argv: list[str] | None = None):
+    """CLI entrypoint: dispatches `mcp` to stdio server, otherwise runs Typer app."""
+    args = sys.argv[1:] if argv is None else argv
+    if args and args[0] == "mcp":
+        if any(flag in args[1:] for flag in ("-h", "--help")):
+            typer.echo("Usage: context-engine mcp\n\nStart the read-only Context-Engine MCP server over stdio.")
+            return
+        from context_pack.mcp_server import run_mcp_server
+        run_mcp_server()
+        return
+
+    if argv is not None:
+        app(args=argv)
+    else:
+        app()
+
+
 if __name__ == "__main__":
-    app()
+    main()

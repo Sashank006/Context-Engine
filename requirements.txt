@@ -4,3 +4,4 @@ google-genai
 openai
 anthropic
 tiktoken
+mcp>=2.0.0
