@@ -2,7 +2,8 @@ import pytest
 from context_pack.analyzer import analyze
 from context_pack.context_assembler import (
     estimate_tokens,
-    get_snippet_config,
+    get_important_file_count,
+    get_dynamic_budget,
     build_metadata_block,
     assemble_context,
 )
@@ -23,49 +24,42 @@ def test_basic():
 # ─── estimate_tokens ─────────────────────────────────────────────────────────
 
 def test_estimate_tokens_basic():
-    # 4 chars = 1 token
     assert estimate_tokens("abcd") == 1
 
 def test_estimate_tokens_empty():
     assert estimate_tokens("") == 0
 
 def test_estimate_tokens_large():
-    # tiktoken counts 400 repeated "a" chars as 50 tokens
-    # we just verify it returns a positive integer, not the chars/4 assumption
     text = "a" * 400
     result = estimate_tokens(text)
     assert isinstance(result, int)
     assert result > 0
 
 
-# ─── get_snippet_config ───────────────────────────────────────────────────────
+# ─── get_important_file_count & get_dynamic_budget ───────────────────────────
 
-def test_snippet_config_small():
-    num_files, lines = get_snippet_config(5)
-    assert num_files == 3
-    assert lines == 50
+def test_important_file_count_small_repo():
+    # 5 files -> raw_count = max(5, 1) = 5; budget=2000 -> snippet_budget=6400 -> max_supported=3
+    assert get_important_file_count(5, max_tokens=2000) == 3
 
-def test_snippet_config_medium():
-    num_files, lines = get_snippet_config(30)
-    assert num_files == 5
-    assert lines == 30
+def test_important_file_count_large_budget():
+    # 40 files -> raw_count = 10; budget=12000 -> snippet_budget=38400 -> max_supported=19 -> min=10
+    assert get_important_file_count(40, max_tokens=12000) == 10
 
-def test_snippet_config_large():
-    num_files, lines = get_snippet_config(100)
-    assert num_files == 7
-    assert lines == 20
+def test_important_file_count_floor_one():
+    # Very small budget should never return 0
+    assert get_important_file_count(20, max_tokens=500) == 1
 
-def test_snippet_config_boundary_low():
-    # exactly 20 files should hit medium tier
-    num_files, lines = get_snippet_config(20)
-    assert num_files == 5
-    assert lines == 30
+def test_dynamic_budget_respects_custom_budget():
+    assert get_dynamic_budget(10, 4500) == 4500
 
-def test_snippet_config_boundary_high():
-    # exactly 50 files should hit large tier
-    num_files, lines = get_snippet_config(50)
-    assert num_files == 7
-    assert lines == 20
+def test_dynamic_budget_clamps_default():
+    # 5 * 150 = 750 -> clamped up to 2000
+    assert get_dynamic_budget(5, 2000) == 2000
+    # 20 * 150 = 3000 -> within [2000, 12000]
+    assert get_dynamic_budget(20, 2000) == 3000
+    # 200 * 150 = 30000 -> clamped down to 12000
+    assert get_dynamic_budget(200, 2000) == 12000
 
 
 # ─── build_metadata_block ────────────────────────────────────────────────────
@@ -84,8 +78,7 @@ def test_metadata_stays_within_budget():
     result = build_metadata_block(analysis, budget)
     assert len(result) <= budget
 
-def test_metadata_truncates_long_deps():
-    # 50 dependencies should get truncated
+def test_metadata_summarizes_long_deps():
     analysis = {
         'language': 'Python',
         'mixed': False,
@@ -95,8 +88,8 @@ def test_metadata_truncates_long_deps():
         'files': ['a.py'],
         'dependencies': [{'name': f'dep{i}'} for i in range(50)],
     }
-    result = build_metadata_block(analysis, 300)
-    assert 'truncated' in result
+    result = build_metadata_block(analysis, 1000)
+    assert '... and 40 more' in result
 
 def test_metadata_contains_key_fields():
     analysis = {
@@ -120,7 +113,6 @@ def test_metadata_contains_key_fields():
 def test_assemble_context_respects_token_budget():
     result = analyze(".")
     context = assemble_context(result, max_tokens=2000)
-    # token estimate line is at the bottom, extract it
     assert 'Token estimate:' in context
     token_line = [l for l in context.split('\n') if 'Token estimate:' in l][0]
     used = int(token_line.split(':')[1].strip().split('/')[0].strip())
@@ -141,6 +133,44 @@ def test_assemble_context_empty_ranked_files():
     assert 'No files available to display' in context
 
 
+def test_assemble_context_packs_more_files_with_higher_budget_when_top_none(tmp_path):
+    files = []
+    for i in range(40):
+        fp = tmp_path / f"mod_{i:02d}.py"
+        body = "\n".join([f"def fn_{i}_{j}():\n    return {j}" for j in range(15)])
+        fp.write_text(body, encoding="utf-8")
+        files.append(str(fp))
+
+    analysis = {
+        'language': 'Python',
+        'mixed': False,
+        'framework': 'None',
+        'patterns': ['General Project'],
+        'entry_point': files[0],
+        'path': str(tmp_path),
+        'files': files,
+        'dependencies': [],
+        'ranked_files': [(fp, 40 - idx) for idx, fp in enumerate(files)],
+        'file_descriptions': {},
+    }
+
+    ctx_small = assemble_context(analysis, max_tokens=2000, top=None)
+    ctx_large = assemble_context(analysis, max_tokens=16000, top=None)
+    count_small = sum(1 for line in ctx_small.splitlines() if line.startswith("--- ") and line.endswith(" ---"))
+    count_large = sum(1 for line in ctx_large.splitlines() if line.startswith("--- ") and line.endswith(" ---"))
+
+    # Higher budget must pack beyond the old 25-file / 25% cap and stay within budget
+    assert count_large > count_small
+    assert count_large > 25
+    assert estimate_tokens(ctx_small) <= 2000
+    assert estimate_tokens(ctx_large) <= 16000
+
+    # Explicit top=N remains a hard cap
+    ctx_capped = assemble_context(analysis, max_tokens=16000, top=5)
+    count_capped = sum(1 for line in ctx_capped.splitlines() if line.startswith("--- ") and line.endswith(" ---"))
+    assert count_capped == 5
+
+
 # ─── _parse_response (llm_validator) ─────────────────────────────────────────
 
 def test_parse_response_valid():
@@ -153,7 +183,6 @@ def test_parse_response_valid():
 def test_parse_response_invalid_json_fallback():
     ranked_files = [('./a.py', 10), ('./b.py', 5)]
     result = _parse_response("this is not json", ranked_files)
-    # should fall back to original ranking
     assert result == ranked_files
 
 def test_parse_response_strips_markdown_fences():
@@ -163,33 +192,27 @@ def test_parse_response_strips_markdown_fences():
     assert result[0][0] == './a.py'
 
 def test_parse_response_unknown_files_appended():
-    # LLM returns only one file, the other should be appended at end
     ranked_files = [('./a.py', 10), ('./b.py', 5)]
     response = '["./a.py"]'
     result = _parse_response(response, ranked_files)
     assert result[0][0] == './a.py'
-    assert result[1][0] == './b.py'  # appended as safety net
+    assert result[1][0] == './b.py'
 
 
 # ─── analyzer ────────────────────────────────────────────────────────────────
 
 def test_analyze_no_llm():
-    # should run fine with no LLM provider
     result = analyze(".")
     assert 'language' in result
     assert 'ranked_files' in result
     assert 'context' in result
 
 def test_analyze_skip_validation():
-    # skip_validation=True should not call LLM even if provider is set
-    # we pass a fake provider with no real key — if validation runs it would fail
-    # but with skip_validation=True it should complete normally
     result = analyze(".", llm_provider='gemini', skip_validation=True)
     assert result['language'] == 'Python'
     assert len(result['ranked_files']) > 0
 
 def test_analyze_invalid_path():
-    # invalid path should raise an error, not silently return empty results
     with pytest.raises(Exception):
         analyze("/this/path/does/not/exist")
 

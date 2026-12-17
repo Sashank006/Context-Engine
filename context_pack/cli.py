@@ -1,5 +1,6 @@
 import typer
 import os
+import sys
 import tempfile
 import shutil
 import subprocess
@@ -165,7 +166,8 @@ def save_output(context: str, output_path: str):
 
 @app.command()
 def scan(
-    path: str = ".",
+    target_path: Optional[str] = typer.Argument(None, help="Directory to scan (optional; alternative to --path)"),
+    path: str = typer.Option(".", "--path", help="Directory path to scan"),
     url: Optional[str] = typer.Option(None, "--url", "-u", help="GitHub URL to clone and analyze"),
     budget: int = typer.Option(2000, "--budget", "-b", help="Max token budget for context output (default: 2000)"),
     llm: Optional[str] = typer.Option(None, "--llm", help="LLM provider: gemini, openai, anthropic"),
@@ -175,11 +177,16 @@ def scan(
     output: Optional[str] = typer.Option(None, "--output", "-o", help="Save context to file e.g. context.md or context.txt"),
     clear_cache_flag: bool = typer.Option(False, "--clear-cache", help="Clear cached result for this path and re-analyze"),
     show_diff: bool = typer.Option(False, "--diff", help="Show unstaged changes"),
-    diff_target: Optional[str] = typer.Option(None, "--diff-target", help="Diff against a commit or branch e.g. HEAD or main")
+    diff_target: Optional[str] = typer.Option(None, "--diff-target", help="Diff against a commit or branch e.g. HEAD or main"),
+    no_redact: bool = typer.Option(False, "--no-redact", help="Disable default secret redaction in context and diff output"),
 ):
     """Scan a directory or GitHub URL and generate LLM-ready context."""
 
+    if target_path is not None:
+        path = target_path
+
     tmp_dir = None
+    redact = not no_redact
 
     # --- GITHUB URL MODE ---
     if url:
@@ -194,17 +201,18 @@ def scan(
         console.print(f"[yellow]Cache cleared for: {path}[/yellow]")
         return
 
-    cached = get_cached(path)
+    cache_budget = 2000 if budget <= 0 else budget
+    cached = get_cached(path, budget=cache_budget, no_snippets=no_snippets, top=top, redact=redact)
 
     # --- DIFF MODE ---
     if show_diff or diff_target:
         console.print(f"[blue]Running diff on: {path}[/blue]")
-        result = analyze(path, max_tokens=budget)
-        diff_result = get_diff(path, target=diff_target if diff_target else None)
+        result = analyze(path, max_tokens=budget, redact=redact)
+        diff_result = get_diff(path, target=diff_target if diff_target else None, redact=redact)
         if diff_result is None:
             console.print("[red]Could not run git diff. Is this a git repository?[/red]")
             return
-        output_text = format_diff_output(diff_result, result['ranked_files'])
+        output_text = format_diff_output(diff_result, result['ranked_files'], redact=redact)
         console.print(output_text)
         if output:
             save_output(output_text, output)
@@ -225,10 +233,10 @@ def scan(
             return
         if not cached:
             # only scan if no cache
-            result = analyze(path, max_tokens=budget, llm_provider=None, skip_validation=True)
-            save_cache(path, result['context'])
+            result = analyze(path, max_tokens=budget, llm_provider=None, skip_validation=True, redact=redact)
+            save_cache(path, result['context'], budget=cache_budget, no_snippets=no_snippets, top=top, redact=redact)
         else:
-            result = analyze(path, max_tokens=budget, llm_provider=None, skip_validation=True)
+            result = analyze(path, max_tokens=budget, llm_provider=None, skip_validation=True, redact=redact)
         start_deep_dive(result["context"], llm, api_key, result["ranked_files"], result.get("file_descriptions", {}))
         if tmp_dir:
             shutil.rmtree(tmp_dir, ignore_errors=True)
@@ -254,7 +262,7 @@ def scan(
     if llm:
         console.print(f"[yellow]LLM validation enabled: {llm}[/yellow]")
 
-    result = analyze(path, max_tokens=budget, llm_provider=llm, skip_validation=False, no_snippets=no_snippets, top=top)
+    result = analyze(path, max_tokens=budget, llm_provider=llm, skip_validation=False, no_snippets=no_snippets, top=top, redact=redact)
 
     table = Table(title="Code Files")
     table.add_column("File", style="cyan")
@@ -276,7 +284,7 @@ def scan(
         console.print(result['context'], markup=False)
 
     # --- SAVE TO CACHE ---
-    save_cache(path, result['context'])
+    save_cache(path, result['context'], budget=budget, no_snippets=no_snippets, top=top, redact=redact)
 
     # --- SAVE OUTPUT ---
     if output:
@@ -287,5 +295,23 @@ def scan(
         shutil.rmtree(tmp_dir, ignore_errors=True)
         console.print(f"[blue]Cleaned up temp directory.[/blue]")
 
+
+def main(argv: list[str] | None = None):
+    """CLI entrypoint: dispatches `mcp` to stdio server, otherwise runs Typer app."""
+    args = sys.argv[1:] if argv is None else argv
+    if args and args[0] == "mcp":
+        if any(flag in args[1:] for flag in ("-h", "--help")):
+            typer.echo("Usage: context-engine mcp\n\nStart the read-only Context-Engine MCP server over stdio.")
+            return
+        from context_pack.mcp_server import run_mcp_server
+        run_mcp_server()
+        return
+
+    if argv is not None:
+        app(args=argv)
+    else:
+        app()
+
+
 if __name__ == "__main__":
-    app()
+    main()

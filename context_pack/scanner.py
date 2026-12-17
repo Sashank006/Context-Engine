@@ -1,4 +1,5 @@
 import os
+import sys
 import fnmatch
 from context_pack.language_detector import EXTENSION_MAP
 
@@ -138,7 +139,12 @@ def _estimate_directory_size(path: str) -> int:
     return count
 
 
-def scan_directory(path="."):
+def _log(msg: str, quiet: bool = False):
+    stream = sys.stderr if quiet else sys.stdout
+    print(msg, file=stream)
+
+
+def scan_directory(path=".", non_interactive: bool = False, quiet: bool = False):
     """Walk directory using two-pass approach to find code files efficiently."""
 
     # validate path
@@ -157,11 +163,12 @@ def scan_directory(path="."):
     # warn if directory seems very large
     estimated = _estimate_directory_size(path)
     if estimated > 20000:
-        print(f"\n[Warning] This directory appears to contain {estimated}+ files.")
-        print("Scanning may be slow and results may be noisy.")
-        confirm = input("Continue? (y/n): ").strip().lower()
-        if confirm != 'y':
-            raise ValueError("Scan cancelled by user.")
+        _log(f"\n[Warning] This directory appears to contain {estimated}+ files.", quiet)
+        _log("Scanning may be slow and results may be noisy.", quiet)
+        if not non_interactive:
+            confirm = input("Continue? (y/n): ").strip().lower()
+            if confirm != 'y':
+                raise ValueError("Scan cancelled by user.")
 
     # merge hardcoded ignore list with .contextignore
     ignore_folders = set(IGNORE_FOLDERS)
@@ -179,7 +186,7 @@ def scan_directory(path="."):
                         ignore_patterns.add(line)
                     else:
                         ignore_folders.add(line.strip('/'))
-            print(f"[info] Loaded .contextignore from {contextignore_path}")
+            _log(f"[info] Loaded .contextignore from {contextignore_path}", quiet)
         except (OSError, UnicodeDecodeError):
             pass
 
@@ -216,7 +223,7 @@ def scan_directory(path="."):
                         continue
                     code_files.append(filepath)
                     if len(code_files) >= MAX_FILES and not warned:
-                        print(f"[warning] Large codebase detected — limiting to {MAX_FILES} files for performance.")
+                        _log(f"[warning] Large codebase detected — limiting to {MAX_FILES} files for performance.", quiet)
                         warned = True
                     if len(code_files) >= MAX_FILES:
                         break

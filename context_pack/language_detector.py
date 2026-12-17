@@ -3,6 +3,7 @@ import os
 EXTENSION_MAP = {
     # Python
     '.py': 'Python',
+    '.pyi': 'Python',
     # JavaScript / TypeScript
     '.js': 'JavaScript',
     '.ts': 'TypeScript',
@@ -10,6 +11,8 @@ EXTENSION_MAP = {
     '.tsx': 'TypeScript',
     '.mjs': 'JavaScript',
     '.cjs': 'JavaScript',
+    '.mts': 'TypeScript',
+    '.cts': 'TypeScript',
     # Java
     '.java': 'Java',
     # C / C++

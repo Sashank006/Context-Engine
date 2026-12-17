@@ -1,8 +1,16 @@
 import subprocess
 import os
+import sys
+
+from context_pack.redactor import redact_secrets
 
 
-def get_diff(path: str, target: str = None) -> dict | None:
+def _log(msg: str, quiet: bool = False):
+    stream = sys.stderr if quiet else sys.stdout
+    print(msg, file=stream)
+
+
+def get_diff(path: str, target: str = None, quiet: bool = False, redact: bool = True) -> dict | None:
     """
     Run git diff and return structured result.
     target: None = unstaged changes, 'HEAD' = since last commit, or branch name
@@ -13,7 +21,7 @@ def get_diff(path: str, target: str = None) -> dict | None:
         try:
             subprocess.run(['git', '--version'], check=True, capture_output=True)
         except FileNotFoundError:
-            print("[Error] Git is not installed or not in PATH. Cannot run --diff.")
+            _log("[Error] Git is not installed or not in PATH. Cannot run --diff.", quiet)
             return None
 
         # check if path is a git repo
@@ -22,7 +30,7 @@ def get_diff(path: str, target: str = None) -> dict | None:
             capture_output=True, text=True
         )
         if check.returncode != 0:
-            print(f"[Error] {path} is not a git repository. Cannot run --diff.")
+            _log(f"[Error] {path} is not a git repository. Cannot run --diff.", quiet)
             return None
 
         # build git diff command
@@ -33,7 +41,7 @@ def get_diff(path: str, target: str = None) -> dict | None:
         result = subprocess.run(cmd, capture_output=True, text=True)
 
         if result.returncode != 0:
-            print(f"[Error] git diff failed: {result.stderr.strip()}")
+            _log(f"[Error] git diff failed: {result.stderr.strip()}", quiet)
             return None
 
         diff_output = result.stdout
@@ -50,6 +58,9 @@ def get_diff(path: str, target: str = None) -> dict | None:
                 if len(parts) > 1:
                     changed_files.append(parts[1].strip())
 
+        if redact:
+            diff_output = redact_secrets(diff_output)
+
         return {
             'files': changed_files,
             'diff': diff_output,
@@ -60,7 +71,7 @@ def get_diff(path: str, target: str = None) -> dict | None:
         return None
 
 
-def format_diff_output(diff_result: dict, ranked_files: list) -> str:
+def format_diff_output(diff_result: dict, ranked_files: list, max_diff_chars: int = 2000, redact: bool = True) -> str:
     """
     Format diff result into a clean summary.
     Highlights which changed files are important according to our ranker.
@@ -90,11 +101,14 @@ def format_diff_output(diff_result: dict, ranked_files: list) -> str:
         if len(other_changed) > 10:
             lines.append(f"  ... and {len(other_changed) - 10} more")
 
-    # include raw diff truncated to 2000 chars
+    # include raw diff truncated to max_diff_chars
     raw_diff = diff_result['diff']
-    if len(raw_diff) > 2000:
-        raw_diff = raw_diff[:2000] + '\n... [diff truncated, use Deep Dive for full details]'
+    if len(raw_diff) > max_diff_chars:
+        raw_diff = raw_diff[:max_diff_chars] + '\n... [diff truncated, use Deep Dive for full details]'
 
     lines.append(f"\n=== RAW DIFF ===\n{raw_diff}")
 
-    return '\n'.join(lines)
+    formatted = '\n'.join(lines)
+    if redact:
+        formatted = redact_secrets(formatted)
+    return formatted
