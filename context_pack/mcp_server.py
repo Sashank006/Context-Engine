@@ -8,6 +8,7 @@ from mcp.server import MCPServer
 from mcp.types import ToolAnnotations
 from pydantic import Field
 
+from context_pack import __version__
 from context_pack.analyzer import analyze
 from context_pack.context_assembler import CHARS_PER_TOKEN, estimate_tokens
 from context_pack.diff_context import format_diff_output, get_diff
@@ -25,7 +26,7 @@ READ_ONLY_ANNOTATIONS = ToolAnnotations(
     open_world_hint=False,
 )
 
-mcp = MCPServer("context-engine")
+mcp = MCPServer("context-engine", version=__version__)
 
 
 def _clamp(value: int, minimum: int, maximum: int) -> int:
