@@ -5,7 +5,9 @@ Deterministic, offline, token-budgeted codebase context for coding agents and lo
 Most repo packers dump your entire codebase into a 200k-token blob. Most "context engines" spin up a daemon, download an embedding model, and index into a vector database. Context-Engine builds a static import-dependency graph using Tree-sitter ASTs (Python, JS/TS, Go, Rust) plus fast static fallbacks across 40+ languages, ranks files by structural centrality and content signals, redacts secrets by default, and packs the highest-signal snippets strictly inside your token budget.
 
 <!-- Replace with a 30-second terminal GIF showing: `context-engine . --budget 8000` and an MCP tool call in Claude Code / Cursor -->
-![Context-Engine Demo](demo.gif)
+<p align="center">
+  <img src="demo.gif" alt="Context-Engine Demo" width="720" />
+</p>
 
 ---
 
