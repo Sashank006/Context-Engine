@@ -130,11 +130,8 @@ def assemble_context(analysis: dict, max_tokens: int = DEFAULT_MAX_TOKENS, no_sn
     # first pass: estimate budget with rough file count
     rough_count = max(5, total_files // 4)
     effective_tokens = get_dynamic_budget(rough_count, max_tokens)
-    # second pass: refine important count based on actual budget
-    important_count = get_important_file_count(total_files, effective_tokens)
     max_chars = effective_tokens * CHARS_PER_TOKEN
     metadata_budget = int(max_chars * METADATA_RATIO)
-    snippet_budget = int(max_chars * SNIPPET_RATIO)
 
     sections = []
 
@@ -148,36 +145,43 @@ def assemble_context(analysis: dict, max_tokens: int = DEFAULT_MAX_TOKENS, no_sn
     # --- PRIORITY 2: File snippets ---
     snippets_header = "\n\n=== KEY FILES ==="
     sections.append(snippets_header)
-    remaining_snippet_budget = snippet_budget - len(snippets_header)
 
     if not ranked:
         sections.append("\n[No files available to display]")
 
-    # iterate top 25% of ranked files, add as many as budget allows
-    cap = top if top is not None else 25
-    files_to_show = ranked[:min(important_count, cap)]
-    per_file_budget = remaining_snippet_budget // max(len(files_to_show), 1)
-
+    # iterate ranked files: when top is None, pack until token budget is utilized;
+    # when top is explicitly specified, enforce it as a hard cap.
+    candidate_files = ranked[:top] if top is not None else ranked
     file_descriptions = analysis.get('file_descriptions', {})
-    # get base path for relative path display
     base_path = analysis.get('path', '')
 
-    # if no_snippets, just show filename + description
+    footer_reserve_tokens = 35
+    header_tokens = estimate_tokens('\n'.join(sections))
+    remaining_tokens = max(0, effective_tokens - header_tokens - footer_reserve_tokens)
+
+    # if no_snippets, just show filename + description within budget
     if no_snippets:
-        for fp, _ in files_to_show:
+        for fp, _ in candidate_files:
             try:
                 display_fp = os.path.relpath(fp, base_path) if base_path else fp
             except ValueError:
                 display_fp = fp
             description = file_descriptions.get(fp, '')
-            if description:
-                sections.append(f"\n> {description}\n--- {display_fp} ---")
-            else:
-                sections.append(f"\n--- {display_fp} ---")
-        sections.append(f"\n=== Token estimate: {estimate_tokens(metadata)} / {max_tokens} ===")
-        return '\n'.join(sections)
+            entry = f"\n> {description}\n--- {display_fp} ---" if description else f"\n--- {display_fp} ---"
+            entry_tokens = estimate_tokens(entry)
+            if entry_tokens + 1 > remaining_tokens:
+                break
+            sections.append(entry)
+            remaining_tokens -= (entry_tokens + 1)
+        full_output = '\n'.join(sections)
+        token_count = estimate_tokens(full_output)
+        full_output += f"\n\n=== Token estimate: {token_count} / {effective_tokens} ==="
+        return full_output
 
-    for fp, _ in files_to_show:
+    total_char_budget = remaining_tokens * CHARS_PER_TOKEN
+    per_file_budget = total_char_budget // max(len(candidate_files), 1)
+
+    for fp, _ in candidate_files:
         snippet = build_file_snippet(fp, per_file_budget)
         if snippet is None:
             continue
@@ -194,11 +198,29 @@ def assemble_context(analysis: dict, max_tokens: int = DEFAULT_MAX_TOKENS, no_sn
             except ValueError:
                 display_fp = fp
         snippet = snippet.replace(fp, display_fp)
-        if len(snippet) > remaining_snippet_budget:
+
+        snippet_tokens = estimate_tokens(snippet)
+        if snippet_tokens + 1 > remaining_tokens:
             sections.append("\n[Token budget reached — use Deep Dive for remaining files]")
             break
         sections.append(snippet)
-        remaining_snippet_budget -= len(snippet)
+        remaining_tokens -= (snippet_tokens + 1)
+
+    # Guarantee strict adherence to effective_tokens even under BPE boundary merges
+    while len(sections) > 2:
+        candidate_output = '\n'.join(sections)
+        body_tokens = estimate_tokens(candidate_output)
+        footer_probe = f"\n\n=== Token estimate: {body_tokens} / {effective_tokens} ==="
+        if body_tokens + estimate_tokens(footer_probe) <= effective_tokens:
+            break
+        if sections[-1].startswith("\n[Token budget reached"):
+            if len(sections) > 3:
+                sections.pop(-2)
+            else:
+                break
+        else:
+            sections.pop()
+            sections.append("\n[Token budget reached — use Deep Dive for remaining files]")
 
     # --- ASSEMBLE ---
     full_output = '\n'.join(sections)

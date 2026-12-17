@@ -1,0 +1,160 @@
+{
+  "environment": {
+    "python_version": "3.13.1",
+    "os": "Windows-11-10.0.26200-SP0",
+    "machine": "AMD64",
+    "processor": "AMD64 Family 23 Model 96 Stepping 1, AuthenticAMD"
+  },
+  "repos": [
+    {
+      "repo": "fastapi",
+      "url": "https://github.com/fastapi/fastapi.git",
+      "commit_sha": "a11076c7e22a1d756f3641e7e4a8d8b4b886b229",
+      "scanned_files": 518,
+      "baseline_tokens": 229906,
+      "commits_evaluated": 20,
+      "gt_file_total": 53,
+      "budgets": {
+        "8000": {
+          "budget": 8000,
+          "runtime_sec": 1.312,
+          "packed_tokens": 7906,
+          "tokens_saved_pct": 96.56,
+          "packed_file_count": 34,
+          "gt_file_hits": 13,
+          "gt_file_total": 53,
+          "file_recall_pct": 24.53,
+          "macro_commit_recall_pct": 14.39,
+          "commits_with_any_hit": 7,
+          "commits_evaluated": 20
+        },
+        "16000": {
+          "budget": 16000,
+          "runtime_sec": 1.312,
+          "packed_tokens": 15860,
+          "tokens_saved_pct": 93.1,
+          "packed_file_count": 76,
+          "gt_file_hits": 24,
+          "gt_file_total": 53,
+          "file_recall_pct": 45.28,
+          "macro_commit_recall_pct": 60.39,
+          "commits_with_any_hit": 16,
+          "commits_evaluated": 20
+        },
+        "32000": {
+          "budget": 32000,
+          "runtime_sec": 1.351,
+          "packed_tokens": 31749,
+          "tokens_saved_pct": 86.19,
+          "packed_file_count": 198,
+          "gt_file_hits": 32,
+          "gt_file_total": 53,
+          "file_recall_pct": 60.38,
+          "macro_commit_recall_pct": 66.69,
+          "commits_with_any_hit": 16,
+          "commits_evaluated": 20
+        }
+      }
+    },
+    {
+      "repo": "httpx",
+      "url": "https://github.com/encode/httpx.git",
+      "commit_sha": "e347fb5e93b91f7cf63a575f595f33db8d90fe20",
+      "scanned_files": 22,
+      "baseline_tokens": 63472,
+      "commits_evaluated": 20,
+      "gt_file_total": 39,
+      "budgets": {
+        "8000": {
+          "budget": 8000,
+          "runtime_sec": 0.224,
+          "packed_tokens": 6769,
+          "tokens_saved_pct": 89.34,
+          "packed_file_count": 22,
+          "gt_file_hits": 39,
+          "gt_file_total": 39,
+          "file_recall_pct": 100.0,
+          "macro_commit_recall_pct": 100.0,
+          "commits_with_any_hit": 20,
+          "commits_evaluated": 20
+        },
+        "16000": {
+          "budget": 16000,
+          "runtime_sec": 0.234,
+          "packed_tokens": 10223,
+          "tokens_saved_pct": 83.89,
+          "packed_file_count": 22,
+          "gt_file_hits": 39,
+          "gt_file_total": 39,
+          "file_recall_pct": 100.0,
+          "macro_commit_recall_pct": 100.0,
+          "commits_with_any_hit": 20,
+          "commits_evaluated": 20
+        },
+        "32000": {
+          "budget": 32000,
+          "runtime_sec": 0.27,
+          "packed_tokens": 20559,
+          "tokens_saved_pct": 67.61,
+          "packed_file_count": 22,
+          "gt_file_hits": 39,
+          "gt_file_total": 39,
+          "file_recall_pct": 100.0,
+          "macro_commit_recall_pct": 100.0,
+          "commits_with_any_hit": 20,
+          "commits_evaluated": 20
+        }
+      }
+    },
+    {
+      "repo": "flask",
+      "url": "https://github.com/pallets/flask.git",
+      "commit_sha": "49943b5a94413a530761350f04e896f76e8d620e",
+      "scanned_files": 24,
+      "baseline_tokens": 75378,
+      "commits_evaluated": 20,
+      "gt_file_total": 27,
+      "budgets": {
+        "8000": {
+          "budget": 8000,
+          "runtime_sec": 0.209,
+          "packed_tokens": 7754,
+          "tokens_saved_pct": 89.71,
+          "packed_file_count": 23,
+          "gt_file_hits": 27,
+          "gt_file_total": 27,
+          "file_recall_pct": 100.0,
+          "macro_commit_recall_pct": 100.0,
+          "commits_with_any_hit": 20,
+          "commits_evaluated": 20
+        },
+        "16000": {
+          "budget": 16000,
+          "runtime_sec": 0.188,
+          "packed_tokens": 10978,
+          "tokens_saved_pct": 85.44,
+          "packed_file_count": 24,
+          "gt_file_hits": 27,
+          "gt_file_total": 27,
+          "file_recall_pct": 100.0,
+          "macro_commit_recall_pct": 100.0,
+          "commits_with_any_hit": 20,
+          "commits_evaluated": 20
+        },
+        "32000": {
+          "budget": 32000,
+          "runtime_sec": 0.232,
+          "packed_tokens": 20825,
+          "tokens_saved_pct": 72.37,
+          "packed_file_count": 24,
+          "gt_file_hits": 27,
+          "gt_file_total": 27,
+          "file_recall_pct": 100.0,
+          "macro_commit_recall_pct": 100.0,
+          "commits_with_any_hit": 20,
+          "commits_evaluated": 20
+        }
+      }
+    }
+  ]
+}

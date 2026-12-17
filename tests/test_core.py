@@ -133,6 +133,44 @@ def test_assemble_context_empty_ranked_files():
     assert 'No files available to display' in context
 
 
+def test_assemble_context_packs_more_files_with_higher_budget_when_top_none(tmp_path):
+    files = []
+    for i in range(40):
+        fp = tmp_path / f"mod_{i:02d}.py"
+        body = "\n".join([f"def fn_{i}_{j}():\n    return {j}" for j in range(15)])
+        fp.write_text(body, encoding="utf-8")
+        files.append(str(fp))
+
+    analysis = {
+        'language': 'Python',
+        'mixed': False,
+        'framework': 'None',
+        'patterns': ['General Project'],
+        'entry_point': files[0],
+        'path': str(tmp_path),
+        'files': files,
+        'dependencies': [],
+        'ranked_files': [(fp, 40 - idx) for idx, fp in enumerate(files)],
+        'file_descriptions': {},
+    }
+
+    ctx_small = assemble_context(analysis, max_tokens=2000, top=None)
+    ctx_large = assemble_context(analysis, max_tokens=16000, top=None)
+    count_small = sum(1 for line in ctx_small.splitlines() if line.startswith("--- ") and line.endswith(" ---"))
+    count_large = sum(1 for line in ctx_large.splitlines() if line.startswith("--- ") and line.endswith(" ---"))
+
+    # Higher budget must pack beyond the old 25-file / 25% cap and stay within budget
+    assert count_large > count_small
+    assert count_large > 25
+    assert estimate_tokens(ctx_small) <= 2000
+    assert estimate_tokens(ctx_large) <= 16000
+
+    # Explicit top=N remains a hard cap
+    ctx_capped = assemble_context(analysis, max_tokens=16000, top=5)
+    count_capped = sum(1 for line in ctx_capped.splitlines() if line.startswith("--- ") and line.endswith(" ---"))
+    assert count_capped == 5
+
+
 # ─── _parse_response (llm_validator) ─────────────────────────────────────────
 
 def test_parse_response_valid():

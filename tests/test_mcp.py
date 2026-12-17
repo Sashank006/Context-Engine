@@ -240,6 +240,13 @@ def test_cli_flags_backward_compatible(sample_repo: Path, tmp_path: Path, monkey
     assert "PROJECT SUMMARY" in res.output
     assert "Language: Python" in res.output
 
+    res_pos = runner.invoke(
+        app,
+        [str(sample_repo), "--no-snippets", "--top", "2", "--budget", "2500"],
+    )
+    assert res_pos.exit_code == 0
+    assert "PROJECT SUMMARY" in res_pos.output
+
 
 def test_cli_main_dispatches_mcp_and_preserves_flags(sample_repo: Path, tmp_path: Path, monkeypatch):
     monkeypatch.setattr(cache_mod, "CACHE_DIR", str(tmp_path / "main_cache"))

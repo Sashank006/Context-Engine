@@ -166,7 +166,8 @@ def save_output(context: str, output_path: str):
 
 @app.command()
 def scan(
-    path: str = ".",
+    target_path: Optional[str] = typer.Argument(None, help="Directory to scan (optional; alternative to --path)"),
+    path: str = typer.Option(".", "--path", help="Directory path to scan"),
     url: Optional[str] = typer.Option(None, "--url", "-u", help="GitHub URL to clone and analyze"),
     budget: int = typer.Option(2000, "--budget", "-b", help="Max token budget for context output (default: 2000)"),
     llm: Optional[str] = typer.Option(None, "--llm", help="LLM provider: gemini, openai, anthropic"),
@@ -180,6 +181,9 @@ def scan(
     no_redact: bool = typer.Option(False, "--no-redact", help="Disable default secret redaction in context and diff output"),
 ):
     """Scan a directory or GitHub URL and generate LLM-ready context."""
+
+    if target_path is not None:
+        path = target_path
 
     tmp_dir = None
     redact = not no_redact
